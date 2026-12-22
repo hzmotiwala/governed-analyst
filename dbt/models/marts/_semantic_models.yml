@@ -1,0 +1,120 @@
+semantic_models:
+  - name: policies
+    description: Policies, with who holds them, who sold them and where the property is.
+    model: ref('dim_policies')
+    defaults:
+      agg_time_dimension: effective_date
+    entities:
+      - name: policy
+        type: primary
+        expr: policy_id
+    dimensions:
+      - name: policy_number
+        description: Policy number
+        type: categorical
+      - name: policy_holder_id
+        description: ID of the policy holder
+        type: categorical
+      - name: agent_id
+        description: ID of the agent who sold the policy
+        type: categorical
+      - name: region
+        description: State where the insured property is, for example TX
+        type: categorical
+      - name: effective_date
+        description: Date the policy starts
+        type: time
+        type_params:
+          time_granularity: day
+      - name: expiration_date
+        description: Date the policy ends
+        type: time
+        type_params:
+          time_granularity: day
+    measures:
+      - name: policies
+        agg: count
+        expr: policy_id
+
+  - name: claims
+    description: Claims, with their amounts, dates and catastrophe.
+    model: ref('fct_claims')
+    defaults:
+      agg_time_dimension: open_date
+    entities:
+      - name: claim
+        type: primary
+        expr: claim_id
+      - name: policy
+        type: foreign
+        expr: policy_id
+    dimensions:
+      - name: claim_number
+        description: Company claim number
+        type: categorical
+      - name: catastrophe
+        description: Type of catastrophe behind the claim, for example Fire
+        type: categorical
+      - name: open_date
+        description: Date the claim opened
+        type: time
+        type_params:
+          time_granularity: day
+      - name: close_date
+        description: Date the claim closed
+        type: time
+        type_params:
+          time_granularity: day
+    measures:
+      - name: claims
+        agg: count
+        expr: claim_id
+      - name: loss_payment_sum
+        agg: sum
+        expr: loss_payment
+      - name: loss_reserve_sum
+        agg: sum
+        expr: loss_reserve
+      - name: expense_payment_sum
+        agg: sum
+        expr: expense_payment
+      - name: expense_reserve_sum
+        agg: sum
+        expr: expense_reserve
+      - name: total_loss_sum
+        agg: sum
+        expr: total_loss
+      - name: days_to_settle_avg
+        agg: average
+        expr: days_to_settle
+
+  - name: premiums
+    description: Premiums charged, one per coverage period.
+    model: ref('fct_premiums')
+    defaults:
+      agg_time_dimension: coverage_start
+    entities:
+      - name: premium
+        type: primary
+        expr: premium_id
+      - name: policy
+        type: foreign
+        expr: policy_id
+    dimensions:
+      - name: coverage_start
+        description: Date the coverage period starts
+        type: time
+        type_params:
+          time_granularity: day
+      - name: coverage_end
+        description: Date the coverage period ends
+        type: time
+        type_params:
+          time_granularity: day
+    measures:
+      - name: premium_sum
+        agg: sum
+        expr: premium
+      - name: claimed_premium_sum
+        agg: sum
+        expr: case when had_claim then premium end

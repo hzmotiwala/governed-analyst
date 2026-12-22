@@ -18,11 +18,11 @@ echo "ANTHROPIC_API_KEY=sk-ant-..." > .env
 
 ## Load data
 
-Seed the ACME Insurance sample data into DuckDB:
+Load the ACME Insurance sample data into DuckDB and build the metrics:
 
 ```bash
 cd dbt
-uv run dbt seed --profiles-dir .
+uv run dbt build --profiles-dir .
 ```
 
 This creates `data/acme.duckdb`.
@@ -30,9 +30,10 @@ This creates `data/acme.duckdb`.
 ## Run the agent
 
 ```bash
-export $(cat .env | xargs)
-uv run python src/analyst/agent.py "how many fire claims are there?"
+uv run python src/analyst/agent.py "What is the loss ratio by policy?"
 ```
+
+By default the agent only uses certified metrics. Add `--mode baseline` to let it write its own SQL instead.
 
 ## Run tests
 
@@ -44,13 +45,14 @@ uv run pytest
 
 ```
 src/analyst/
+  metrics.py    — certified metrics: list_metrics and query_metrics
   tools.py      — get_schema and run_sql (read-only DuckDB)
-  agent.py      — Claude tool-use agent loop
+  agent.py      — Claude tool-use agent loop, governed or baseline mode
 dbt/
   seeds/        — ACME Insurance CSV data
-  models/       — dbt transformation models
+  models/       — clean tables and certified metric definitions
 data/
   acme.duckdb   — local database (gitignored)
 tests/
-  test_tools.py — pytest suite for tools
+  pytest suite; needs no API key
 ```

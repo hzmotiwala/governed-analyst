@@ -21,3 +21,6 @@ seeds:
 
 models:
   acme_insurance:
+    marts:
+      +materialized: table
+      +schema: marts

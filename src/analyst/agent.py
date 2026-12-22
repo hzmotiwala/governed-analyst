@@ -1,8 +1,15 @@
+"""The agent loop: Claude asks for tools, we run them, until it has an answer.
+
+There are two modes. "governed" can only use certified metrics. "baseline" writes
+its own SQL, and exists so the two can be compared.
+"""
+
+import argparse
 import datetime
 import decimal
 import json
 import os
-import sys
+from dataclasses import dataclass, field
 
 import anthropic
 import duckdb
@@ -10,10 +17,14 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from analyst.metrics import OPERATORS, list_metrics, query_metrics
 from analyst.tools import get_schema, run_sql
 
 
-TOOLS = [
+DEFAULT_MODEL = "claude-sonnet-5-6"
+MAX_TURNS = 10
+
+BASELINE_TOOLS = [
     {
         "name": "get_schema",
         "description": (
@@ -45,6 +56,101 @@ TOOLS = [
     },
 ]
 
+GOVERNED_TOOLS = [
+    {
+        "name": "list_metrics",
+        "description": (
+            "Return every certified metric with its definition and the dimensions "
+            "it can be grouped or filtered by. Call this first."
+        ),
+        "input_schema": {"type": "object", "properties": {}, "required": []},
+    },
+    {
+        "name": "query_metrics",
+        "description": (
+            "Compute one or more certified metrics. Use only metric and dimension "
+            "names returned by list_metrics. Returns the rows and the SQL that ran."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "metrics": {"type": "array", "items": {"type": "string"}},
+                "group_by": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": (
+                        "Dimensions to group by. Add __month, __quarter or __year to "
+                        "a date dimension to group by that period."
+                    ),
+                },
+                "filters": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "dimension": {"type": "string"},
+                            "operator": {"type": "string", "enum": list(OPERATORS)},
+                            "value": {
+                                "type": "string",
+                                "description": "Text, a number, or a date as YYYY-MM-DD.",
+                            },
+                        },
+                        "required": ["dimension", "operator", "value"],
+                    },
+                },
+                "order_by": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Metrics or dimensions to sort by. Put - first for descending.",
+                },
+            },
+            "required": ["metrics"],
+        },
+    },
+]
+
+GOVERNED_PROMPT = """\
+You answer questions about an insurance company's data using certified metrics only.
+
+- Get every number from query_metrics. Never estimate one or work one out from memory.
+- If no certified metric answers the question, say you can't answer it, and name the \
+closest metric you do have. Don't answer a different question as if it were the one asked.
+- If the question is ambiguous, pick the closest certified metric and say how it is defined.
+- Answer in one to three sentences, or a small table for several rows. Name the metric you used."""
+
+BASELINE_PROMPT = """\
+You answer questions about an insurance company's data by writing DuckDB SQL.
+
+- Read the schema first, then query. Get every number from a query result.
+- If the data can't answer the question, say so.
+- Answer in one to three sentences, or a small table for several rows."""
+
+MODES = {
+    "governed": (GOVERNED_PROMPT, GOVERNED_TOOLS),
+    "baseline": (BASELINE_PROMPT, BASELINE_TOOLS),
+}
+
+
+@dataclass
+class Step:
+    """One tool call: what Claude asked for and what came back."""
+
+    tool: str
+    input: dict
+    output: str
+    is_error: bool = False
+
+
+@dataclass
+class AgentResult:
+    answer: str
+    model: str
+    steps: list[Step] = field(default_factory=list)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+
 
 def _json_default(obj):
     if isinstance(obj, (datetime.date, datetime.datetime)):
@@ -59,6 +165,10 @@ def dispatch(tool_name: str, tool_input: dict, db_path: str) -> str:
         return json.dumps(get_schema(db_path), default=_json_default)
     if tool_name == "run_sql":
         return json.dumps(run_sql(db_path, tool_input["sql"]), default=_json_default)
+    if tool_name == "list_metrics":
+        return json.dumps(list_metrics())
+    if tool_name == "query_metrics":
+        return json.dumps(query_metrics(db_path, **tool_input), default=_json_default)
     raise ValueError(f"Unknown tool: {tool_name}")
 
 
@@ -76,37 +186,66 @@ def call_tool(block, db_path: str) -> dict:
     return result
 
 
-def run_agent(user_message: str, db_path: str, model: str = "claude-opus-4-6") -> str:
+def run_agent(
+    question: str,
+    db_path: str,
+    mode: str = "governed",
+    model: str = DEFAULT_MODEL,
+) -> AgentResult:
+    system, tools = MODES[mode]
     client = anthropic.Anthropic()
-    messages = [{"role": "user", "content": user_message}]
+    messages = [{"role": "user", "content": question}]
+    result = AgentResult(answer="", model=model)
 
-    while True:
+    for _ in range(MAX_TURNS):
         response = client.messages.create(
             model=model,
-            max_tokens=4096,
-            tools=TOOLS,
+            max_tokens=16000,
+            system=system,
+            tools=tools,
             messages=messages,
+            cache_control={"type": "ephemeral"},
         )
-
-        messages.append({"role": "assistant", "content": response.content})
+        result.input_tokens += response.usage.input_tokens
+        result.output_tokens += response.usage.output_tokens
+        result.cache_read_tokens += response.usage.cache_read_input_tokens or 0
+        result.cache_write_tokens += response.usage.cache_creation_input_tokens or 0
 
         if response.stop_reason != "tool_use":
-            return next(
-                block.text for block in response.content if block.type == "text"
-            )
+            text = "".join(b.text for b in response.content if b.type == "text")
+            result.answer = text or "I couldn't answer that question."
+            return result
 
-        tool_results = [
-            call_tool(block, db_path)
-            for block in response.content
-            if block.type == "tool_use"
-        ]
+        messages.append({"role": "assistant", "content": response.content})
+        tool_results = []
+        for block in response.content:
+            if block.type != "tool_use":
+                continue
+            tool_result = call_tool(block, db_path)
+            tool_results.append(tool_result)
+            result.steps.append(
+                Step(
+                    tool=block.name,
+                    input=block.input,
+                    output=tool_result["content"],
+                    is_error=tool_result.get("is_error", False),
+                )
+            )
         messages.append({"role": "user", "content": tool_results})
+
+    result.answer = f"I stopped after {MAX_TURNS} steps without reaching an answer."
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Ask a question about the insurance data.")
+    parser.add_argument("question")
+    parser.add_argument("--mode", choices=list(MODES), default="governed")
+    parser.add_argument("--model", default=DEFAULT_MODEL)
+    args = parser.parse_args()
+    db_path = os.environ.get("DB_PATH", "data/acme.duckdb")
+    print(run_agent(args.question, db_path, args.mode, args.model).answer)
 
 
 if __name__ == "__main__":
-    db = os.environ.get("DB_PATH", "data/acme.duckdb")
-    if len(sys.argv) < 2:
-        print("Usage: uv run python src/analyst/agent.py '<question>'")
-        sys.exit(1)
-
-    print(run_agent(sys.argv[1], db))
+    main()

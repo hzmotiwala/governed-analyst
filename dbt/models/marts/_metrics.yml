@@ -1,0 +1,94 @@
+metrics:
+  - name: policy_count
+    label: Policy count
+    description: Number of policies.
+    type: simple
+    type_params:
+      measure: policies
+
+  - name: claim_count
+    label: Claim count
+    description: Number of claims.
+    type: simple
+    type_params:
+      measure: claims
+
+  - name: premium
+    label: Premium
+    description: Total premium charged, in dollars. Excludes coverage limits.
+    type: simple
+    type_params:
+      measure: premium_sum
+
+  - name: claimed_premium
+    label: Claimed premium
+    description: Premium for coverage periods that had at least one claim, in dollars.
+    type: simple
+    type_params:
+      measure: claimed_premium_sum
+
+  - name: loss_payment
+    label: Loss payments
+    description: Losses already paid to policy holders, in dollars.
+    type: simple
+    type_params:
+      measure: loss_payment_sum
+
+  - name: loss_reserve
+    label: Loss reserves
+    description: Money set aside for losses not yet paid, in dollars.
+    type: simple
+    type_params:
+      measure: loss_reserve_sum
+
+  - name: expense_payment
+    label: Expense payments
+    description: Claim-handling costs already paid, in dollars.
+    type: simple
+    type_params:
+      measure: expense_payment_sum
+
+  - name: expense_reserve
+    label: Expense reserves
+    description: Money set aside for claim-handling costs, in dollars.
+    type: simple
+    type_params:
+      measure: expense_reserve_sum
+
+  - name: total_loss
+    label: Total loss
+    description: Loss payments + loss reserves + expense payments + expense reserves, in dollars.
+    type: simple
+    type_params:
+      measure: total_loss_sum
+
+  - name: average_days_to_settle
+    label: Average days to settle
+    description: Average number of days between a claim opening and closing.
+    type: simple
+    type_params:
+      measure: days_to_settle_avg
+
+  - name: average_loss_per_claim
+    label: Average loss per claim
+    description: Total loss divided by the number of claims, in dollars.
+    type: ratio
+    type_params:
+      numerator: total_loss
+      denominator: claim_count
+
+  - name: average_premium_per_policy
+    label: Average premium per policy
+    description: Total premium divided by the number of policies, in dollars. Also called average policy size.
+    type: ratio
+    type_params:
+      numerator: premium
+      denominator: policy_count
+
+  - name: loss_ratio
+    label: Loss ratio
+    description: Total loss divided by the premium for coverage periods that had a claim. 0.68 means 68 cents of loss per premium dollar.
+    type: ratio
+    type_params:
+      numerator: total_loss
+      denominator: claimed_premium

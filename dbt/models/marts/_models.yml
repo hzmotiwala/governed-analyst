@@ -1,0 +1,31 @@
+version: 2
+
+models:
+  - name: dim_policies
+    description: One row per policy, with its holder, agent and region.
+    columns:
+      - name: policy_id
+        data_tests: [unique, not_null]
+      - name: region
+        data_tests: [not_null]
+  - name: fct_claims
+    description: One row per claim, with its four amounts and total loss.
+    columns:
+      - name: claim_id
+        data_tests: [unique, not_null]
+      - name: policy_id
+        data_tests: [not_null]
+  - name: fct_premiums
+    description: One row per premium charged.
+    columns:
+      - name: premium_id
+        data_tests: [unique, not_null]
+      - name: policy_id
+        data_tests: [not_null]
+  - name: time_spine
+    description: One row per day.
+    time_spine:
+      standard_granularity_column: date_day
+    columns:
+      - name: date_day
+        granularity: day

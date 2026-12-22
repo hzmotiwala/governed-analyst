@@ -45,6 +45,11 @@ def run_sql(db_path: str, sql: str) -> list[dict]:
     if not stripped.startswith("SELECT") and not stripped.startswith("WITH"):
         raise ValueError(f"Only SELECT/WITH queries are allowed. Got: {sql[:80]!r}")
 
+    return fetch_rows(db_path, sql)
+
+
+def fetch_rows(db_path: str, sql: str) -> list[dict]:
+    """Run SQL on a sealed connection and return rows as a list of dicts."""
     con = _connect(db_path)
     try:
         rel = con.execute(sql)

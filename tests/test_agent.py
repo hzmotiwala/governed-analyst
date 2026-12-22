@@ -19,6 +19,31 @@ def db_path(tmp_path) -> str:
     return path
 
 
+USAGE = SimpleNamespace(
+    input_tokens=10,
+    output_tokens=5,
+    cache_read_input_tokens=0,
+    cache_creation_input_tokens=0,
+)
+
+
+def reply(stop_reason: str, *content):
+    return SimpleNamespace(stop_reason=stop_reason, content=list(content), usage=USAGE)
+
+
+def fake_claude(monkeypatch, responses: list) -> list:
+    """Replace the API with canned responses. Returns the messages sent each turn."""
+    seen = []
+
+    def create(**kwargs):
+        seen.append(list(kwargs["messages"]))
+        return responses[min(len(seen), len(responses)) - 1]
+
+    client = SimpleNamespace(messages=SimpleNamespace(create=create))
+    monkeypatch.setattr(agent.anthropic, "Anthropic", lambda: client)
+    return seen
+
+
 def tool_use(sql: str, id: str = "t1"):
     return SimpleNamespace(type="tool_use", id=id, name="run_sql", input={"sql": sql})
 
@@ -46,23 +71,30 @@ def test_bad_sql_becomes_error_result(db_path, sql):
 
 def test_agent_retries_after_bad_sql(db_path, monkeypatch):
     """Claude sends bad SQL, sees the error, then sends good SQL."""
-    responses = [
-        SimpleNamespace(stop_reason="tool_use", content=[tool_use("SELECT nope FROM claim")]),
-        SimpleNamespace(stop_reason="tool_use", content=[tool_use("SELECT id FROM claim", "t2")]),
-        SimpleNamespace(
-            stop_reason="end_turn",
-            content=[SimpleNamespace(type="text", text="One claim.")],
-        ),
-    ]
-    seen = []
+    seen = fake_claude(
+        monkeypatch,
+        [
+            reply("tool_use", tool_use("SELECT nope FROM claim")),
+            reply("tool_use", tool_use("SELECT id FROM claim", "t2")),
+            reply("end_turn", SimpleNamespace(type="text", text="One claim.")),
+        ],
+    )
+    result = agent.run_agent("how many claims?", db_path, mode="baseline")
 
-    def create(**kwargs):
-        seen.append(list(kwargs["messages"]))
-        return responses[len(seen) - 1]
-
-    client = SimpleNamespace(messages=SimpleNamespace(create=create))
-    monkeypatch.setattr(agent.anthropic, "Anthropic", lambda: client)
-
-    assert agent.run_agent("how many claims?", db_path) == "One claim."
+    assert result.answer == "One claim."
+    assert [step.is_error for step in result.steps] == [True, False]
+    assert result.input_tokens == 30
     assert seen[1][-1]["content"][0]["is_error"] is True
     assert json.loads(seen[2][-1]["content"][0]["content"]) == [{"id": 1}]
+
+
+def test_agent_stops_when_claude_never_finishes(db_path, monkeypatch):
+    seen = fake_claude(monkeypatch, [reply("tool_use", tool_use("SELECT 1"))])
+    result = agent.run_agent("loop", db_path, mode="baseline")
+    assert len(seen) == agent.MAX_TURNS
+    assert "stopped" in result.answer
+
+
+def test_governed_mode_has_no_sql_tool():
+    _, tools = agent.MODES["governed"]
+    assert {tool["name"] for tool in tools} == {"list_metrics", "query_metrics"}
