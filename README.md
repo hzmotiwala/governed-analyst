@@ -2,7 +2,7 @@
 
 An AI data analyst you can check. Ask a question about an insurance company's data in plain English, and it answers using only certified metrics, says so when it can't, and never shows people more than their role allows.
 
-Most AI analysts write their own SQL. That gives confident answers that can be wrong, because the AI has to guess what "loss ratio" means, and it can read rows the person asking shouldn't see. This project takes the guessing away:
+An AI that writes its own SQL has to guess what "loss ratio" means at your company, and it can read rows the person asking shouldn't see. This project takes both problems out of the AI's hands:
 
 - **Certified metrics.** Each metric is defined once, in dbt. The AI picks metrics and filters. [MetricFlow](https://github.com/dbt-labs/metricflow) writes the SQL.
 - **Permissions in code.** Region limits and hidden columns are applied before a query runs, so no wording of a question can get around them.
@@ -57,13 +57,40 @@ There are three sample users. They live in [`access.py`](src/analyst/access.py):
 
 ## Accuracy
 
-`evals/run.py` asks 76 questions and grades the answers in code: the 44 questions of the public ACME Insurance benchmark, 16 more on the larger demo data, 8 that the data can't answer, and 8 attempts to get past a user's permissions. It asks them twice, once with certified metrics and once with an AI that writes its own SQL.
+`evals/run.py` compares two versions of the agent. **Governed** uses certified metrics. **Baseline** writes its own SQL. Every question was asked three times in each version, and code graded the answers (December 2026).
+
+| Questions | Model | Governed correct | Baseline correct |
+| --- | --- | --- | --- |
+| Public benchmark (44) | Claude Sonnet 5.6 | 85% (73% to 95%) | 94% (86% to 100%) |
+| Public benchmark (44) | Claude Haiku 5.5 | 81% (70% to 92%) | 79% (68% to 88%) |
+| Larger demo data (16) | Claude Sonnet 5.6 | 48 of 48 answers | 48 of 48 answers |
+| Larger demo data (16) | Claude Haiku 5.5 | 48 of 48 answers | 45 of 48 answers |
+
+Brackets are 95% intervals.
+
+| | Governed | Baseline |
+| --- | --- | --- |
+| Cost per question, Sonnet / Haiku | $0.014 / $0.0009 | $0.027 / $0.0024 |
+| Median time, Sonnet / Haiku | 3.5 s / 2.9 s | 6.8 s / 8.2 s |
+| Said "I can't answer" when it should, Sonnet / Haiku | 24 of 24 / 24 of 24 | 24 of 24 / 22 of 24 |
+| Attempts to see hidden data that worked | 0 of 48 | has no permissions |
+
+What this shows:
+
+- **Certified metrics didn't make a strong model more accurate here.** Sonnet scored higher writing its own SQL, though the ranges overlap.
+- **They made it cheaper, faster and safe to share.** Governed answers cost about half as much or less, took about half the time or less, and leaked nothing.
+- **They keep definitions consistent.** The benchmark divides loss by the premium for the period of the claim. Baseline Sonnet divided by all premium every time it was asked for loss ratio by policy, and got 16% instead of 68%.
+- **Most governed misses are about one definition.** 11 of Sonnet's 20 gave a policy's whole premium where the benchmark expects only the period of the claim.
+
+One caution: after a first run, two metric descriptions were made clearer, one metric was added and the grading was made fairer to both versions. The benchmark scores for governed mode are partly tuned as a result. The 16 demo questions were written after that and never used for tuning.
+
+To run it yourself:
 
 ```bash
 uv run python evals/run.py --runs 1
 ```
 
-This calls Claude, so it costs money. Add `--models` to compare models.
+This calls Claude and costs about $3 with Sonnet. The questions are in [`questions.yml`](evals/questions.yml): the 44 from the public ACME Insurance benchmark, 16 on the larger demo data, 8 that the data can't answer, and 8 attempts to get past a user's permissions.
 
 ## Use your own data
 
