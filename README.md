@@ -2,13 +2,17 @@
 
 An AI data analyst you can check. Ask a question about an insurance company's data in plain English, and it answers using only certified metrics, says so when it can't, and never shows people more than their role allows.
 
+**[Try the live app](https://governed-analyst-mqbjujnh4fjapphmja7l3oc.streamlit.app/)**. No sign-up or API key needed.
+
+[![The app answering as the Texas claims manager, who can only see Texas](docs/app.png)](https://governed-analyst-mqbjujnh4fjapphmja7l3oc.streamlit.app/)
+
 An AI that writes its own SQL has to guess what "loss ratio" means at your company, and it can read rows the person asking shouldn't see. This project takes both problems out of the AI's hands:
 
 - **Certified metrics.** Each metric is defined once, in dbt. The AI picks metrics and filters. [MetricFlow](https://github.com/dbt-labs/metricflow) writes the SQL.
 - **Permissions in code.** Region limits and hidden columns are applied before a query runs, so no wording of a question can get around them.
 - **Measured, not assumed.** A test suite compares it with an AI that writes its own SQL, on a public benchmark.
 
-## Try it
+## Run it yourself
 
 You need [uv](https://docs.astral.sh/uv/) and an [Anthropic API key](https://platform.claude.com/settings/keys).
 
