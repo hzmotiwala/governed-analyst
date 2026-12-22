@@ -7,6 +7,7 @@ as every other query. Claude picks metrics and filters but never writes SQL here
 
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 
 from dbt_metricflow.cli.dbt_connectors.dbt_config_accessor import dbtArtifacts
 from metricflow.engine.metricflow_engine import MetricFlowEngine, MetricFlowQueryRequest
@@ -21,6 +22,7 @@ DBT_DIR = Path(__file__).resolve().parents[2] / "dbt"
 OPERATORS = ("=", "!=", ">", ">=", "<", "<=")
 DATE_PERIODS = ("day", "week", "month", "quarter", "year")
 MAX_ROWS = 200
+_engine_lock = Lock()  # MetricFlow numbers its queries with shared counters
 
 
 class _DuckDbSqlOnly:
@@ -148,7 +150,8 @@ def query_metrics(
         limit=MAX_ROWS,
     )
     try:
-        sql = engine.explain(request).sql_statement.sql
+        with _engine_lock:
+            sql = engine.explain(request).sql_statement.sql
     except Exception as exc:  # MetricFlow raises many types for a bad request
         raise ValueError(f"Can't answer that with these metrics: {exc}") from exc
     return {

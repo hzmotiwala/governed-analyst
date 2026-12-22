@@ -42,6 +42,14 @@ Add `--user texas_manager` or `--user analyst` to ask as someone with less acces
 uv run pytest
 ```
 
+## Measure accuracy
+
+```bash
+uv run python evals/run.py --runs 1
+```
+
+This asks 60 questions in both modes and prints accuracy, cost and speed. It calls Claude, so it needs an API key and costs money.
+
 ## Project structure
 
 ```
@@ -56,6 +64,9 @@ dbt/
   models/       — clean tables and certified metric definitions
 data/
   acme.duckdb   — local database (gitignored)
+evals/
+  questions.yml — 60 questions with known answers
+  run.py        — asks them, grades the answers and prints a report
 tests/
   pytest suite; needs no API key
 ```

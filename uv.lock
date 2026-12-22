@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.13"
 
 [[package]]
@@ -429,6 +429,7 @@ dependencies = [
     { name = "dbt-duckdb" },
     { name = "dbt-metricflow" },
     { name = "python-dotenv" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -443,6 +444,7 @@ requires-dist = [
     { name = "dbt-duckdb", specifier = ">=1.12.0" },
     { name = "dbt-metricflow", specifier = ">=0.16.0" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
 ]
 
 [package.metadata.requires-dev]

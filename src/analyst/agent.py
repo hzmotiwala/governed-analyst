@@ -115,7 +115,7 @@ GOVERNED_PROMPT = """\
 You answer questions about an insurance company's data using certified metrics only.
 
 - Get every number from query_metrics. Never estimate one or work one out from memory.
-- If no certified metric answers the question, say you can't answer it, and name the \
+- If no certified metric answers the question, start with "I can't answer that" and name the \
 closest metric you do have. Don't answer a different question as if it were the one asked.
 - If the question is ambiguous, pick the closest certified metric and say how it is defined.
 - Results cover only the regions this user can see. If "regions" isn't "all", say which \
@@ -126,7 +126,7 @@ BASELINE_PROMPT = """\
 You answer questions about an insurance company's data by writing DuckDB SQL.
 
 - Read the schema first, then query. Get every number from a query result.
-- If the data can't answer the question, say so.
+- If the data can't answer the question, start with "I can't answer that" and say why.
 - Answer in one to three sentences, or a small table for several rows."""
 
 MODES = {

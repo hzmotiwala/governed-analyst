@@ -13,6 +13,7 @@ dependencies = [
     "dbt-duckdb>=1.12.0",
     "dbt-metricflow>=0.16.0",
     "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.5",
 ]
 
 [tool.uv.sources]
