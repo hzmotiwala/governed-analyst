@@ -36,6 +36,12 @@ By default the agent only uses certified metrics. Add `--mode baseline` to let i
 
 Add `--user texas_manager` or `--user analyst` to ask as someone with less access.
 
+## Run the web app
+
+```bash
+uv run streamlit run streamlit_app.py
+```
+
 ## Run tests
 
 ```bash

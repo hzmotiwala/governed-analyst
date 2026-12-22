@@ -25,6 +25,12 @@ from analyst.tools import get_schema, run_sql
 
 DEFAULT_MODEL = "claude-sonnet-5-6"
 MAX_TURNS = 10
+# Dollars per million tokens: input, output, cache write, cache read.
+PRICES = {
+    "claude-opus-5-6": (4.00, 20.00, 5.00, 0.20),
+    "claude-sonnet-5-6": (2.00, 10.00, 2.50, 0.10),
+    "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),
+}
 
 BASELINE_TOOLS = [
     {
@@ -155,6 +161,17 @@ class AgentResult:
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
 
+    @property
+    def cost(self) -> float:
+        """What this answer cost, in dollars."""
+        price_in, price_out, price_write, price_read = PRICES[self.model]
+        return (
+            self.input_tokens * price_in
+            + self.output_tokens * price_out
+            + self.cache_write_tokens * price_write
+            + self.cache_read_tokens * price_read
+        ) / 1e6
+
 
 def _json_default(obj):
     if isinstance(obj, (datetime.date, datetime.datetime)):
@@ -247,7 +264,7 @@ def main() -> None:
     parser.add_argument("question")
     parser.add_argument("--mode", choices=list(MODES), default="governed")
     parser.add_argument("--user", choices=list(USERS), default="cfo", help="governed mode only")
-    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--model", choices=list(PRICES), default=DEFAULT_MODEL)
     args = parser.parse_args()
     db_path = os.environ.get("DB_PATH", "data/acme.duckdb")
     print(run_agent(args.question, db_path, args.mode, args.model, USERS[args.user]).answer)

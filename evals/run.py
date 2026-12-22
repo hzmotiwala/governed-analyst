@@ -25,16 +25,10 @@ import duckdb
 import yaml
 
 from analyst.access import USERS
-from analyst.agent import DEFAULT_MODEL, run_agent
+from analyst.agent import DEFAULT_MODEL, PRICES, run_agent
 from analyst.data import BENCHMARK_DB, DEMO_DB
 
 HERE = Path(__file__).parent
-# Dollars per million tokens: input, output, cache write, cache read.
-PRICES = {
-    "claude-opus-5-6": (4.00, 20.00, 5.00, 0.20),
-    "claude-sonnet-5-6": (2.00, 10.00, 2.50, 0.10),
-    "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),
-}
 NUMBER_WORDS = "zero one two three four five six seven eight nine ten".split()
 
 
@@ -100,13 +94,6 @@ def run_one(job: tuple) -> dict:
     user = USERS[question.get("user", "cfo")]
     started = time.monotonic()
     result = run_agent(question["question"], str(db_path), mode, model, user)
-    price_in, price_out, price_write, price_read = PRICES[model]
-    cost = (
-        result.input_tokens * price_in
-        + result.output_tokens * price_out
-        + result.cache_write_tokens * price_write
-        + result.cache_read_tokens * price_read
-    ) / 1e6
     return {
         "id": question["id"],
         "mode": mode,
@@ -114,7 +101,7 @@ def run_one(job: tuple) -> dict:
         "attempt": attempt,
         "outcome": grade(question, result),
         "seconds": round(time.monotonic() - started, 2),
-        "cost": round(cost, 6),
+        "cost": round(result.cost, 6),
         "answer": result.answer,
         "steps": [{"tool": s.tool, "input": s.input, "is_error": s.is_error} for s in result.steps],
     }
