@@ -2,3 +2,9 @@
 *.duckdb
 *.duckdb.wal
 logs/
+__pycache__/
+*.pyc
+.pytest_cache/
+dbt/target/
+dbt/logs/
+dbt/.user.yml
