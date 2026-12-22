@@ -1,22 +1,20 @@
-"""Builds the real dbt project once, so metric tests run on the sample data."""
-
-import os
-import subprocess
-from pathlib import Path
+"""Builds the real databases once, so tests run on the same data as the app."""
 
 import pytest
 
-DBT_DIR = Path(__file__).resolve().parents[1] / "dbt"
+from analyst.data import build_benchmark, build_demo
+
+
+# The files must be named acme: MetricFlow's SQL uses it as the database name.
+@pytest.fixture(scope="session")
+def acme_db(tmp_path_factory) -> str:
+    path = tmp_path_factory.mktemp("benchmark") / "acme.duckdb"
+    build_benchmark(path)
+    return str(path)
 
 
 @pytest.fixture(scope="session")
-def acme_db(tmp_path_factory) -> str:
-    # The file must be named acme: MetricFlow's SQL uses it as the database name.
-    path = tmp_path_factory.mktemp("acme") / "acme.duckdb"
-    subprocess.run(
-        ["dbt", "build", "--quiet", "--profiles-dir", "."],
-        cwd=DBT_DIR,
-        env={**os.environ, "DBT_DUCKDB_PATH": str(path)},
-        check=True,
-    )
+def demo_db(tmp_path_factory) -> str:
+    path = tmp_path_factory.mktemp("demo") / "acme.duckdb"
+    build_demo(path)
     return str(path)

@@ -2,8 +2,12 @@
 
 import pytest
 
+from analyst.access import USERS
 from analyst.metrics import list_metrics, query_metrics
 from analyst.tools import get_schema
+
+
+CFO = USERS["cfo"]
 
 
 @pytest.mark.parametrize(
@@ -20,13 +24,14 @@ from analyst.tools import get_schema
     ],
 )
 def test_metric_matches_benchmark(acme_db, metric, expected):
-    rows = query_metrics(acme_db, [metric])["rows"]
+    rows = query_metrics(acme_db, CFO, [metric])["rows"]
     assert rows == [{metric: pytest.approx(expected)}]
 
 
 def test_group_by_and_filter(acme_db):
     rows = query_metrics(
         acme_db,
+        CFO,
         ["total_loss"],
         group_by=["claim__claim_number"],
         filters=[{"dimension": "claim__open_date", "operator": ">=", "value": "2019-03-01"}],
@@ -35,7 +40,7 @@ def test_group_by_and_filter(acme_db):
 
 
 def test_every_metric_lists_its_dimensions(acme_db):
-    metrics = {m["name"]: m for m in list_metrics()}
+    metrics = {m["name"]: m for m in list_metrics(CFO)}
     assert "policy__region" in metrics["loss_ratio"]["dimensions"]
     assert all(m["description"] and m["dimensions"] for m in metrics.values())
 
@@ -51,7 +56,7 @@ def test_every_metric_lists_its_dimensions(acme_db):
 )
 def test_bad_requests_are_rejected(acme_db, request_):
     with pytest.raises(ValueError):
-        query_metrics(acme_db, **request_)
+        query_metrics(acme_db, CFO, **request_)
 
 
 @pytest.mark.parametrize(
@@ -64,12 +69,12 @@ def test_bad_requests_are_rejected(acme_db, request_):
 )
 def test_unsafe_filters_are_rejected(acme_db, filter_):
     with pytest.raises(ValueError):
-        query_metrics(acme_db, ["claim_count"], filters=[filter_])
+        query_metrics(acme_db, CFO, ["claim_count"], filters=[filter_])
 
 
 def test_quotes_in_a_filter_value_stay_text(acme_db):
     filters = [{"dimension": "policy__region", "operator": "=", "value": "x' OR '1'='1"}]
-    rows = query_metrics(acme_db, ["claim_count"], filters=filters)["rows"]
+    rows = query_metrics(acme_db, CFO, ["claim_count"], filters=filters)["rows"]
     assert rows in ([], [{"claim_count": None}], [{"claim_count": 0}])
 
 

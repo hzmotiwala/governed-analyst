@@ -27,8 +27,10 @@ select
     policy.effective_date,
     policy.expiration_date,
     roles.policy_holder_id,
+    concat_ws(' ', holder.first_name, holder.middle_name, holder.last_name) as policy_holder_name,
     roles.agent_id,
     regions.region
 from {{ ref('Policy') }} as policy
 left join roles on roles.policy_id = policy.policy_identifier
+left join {{ ref('Person') }} as holder on holder.person_identifier = roles.policy_holder_id
 left join regions on regions.policy_id = policy.policy_identifier

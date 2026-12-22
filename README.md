@@ -18,14 +18,13 @@ echo "ANTHROPIC_API_KEY=sk-ant-..." > .env
 
 ## Load data
 
-Load the ACME Insurance sample data into DuckDB and build the metrics:
+Build the databases:
 
 ```bash
-cd dbt
-uv run dbt build --profiles-dir .
+uv run python -m analyst.data
 ```
 
-This creates `data/acme.duckdb`.
+This creates `data/acme.duckdb` (the ACME Insurance benchmark, unchanged) and `data/demo/acme.duckdb` (the same tables plus generated policies in four states).
 
 ## Run the agent
 
@@ -34,6 +33,8 @@ uv run python src/analyst/agent.py "What is the loss ratio by policy?"
 ```
 
 By default the agent only uses certified metrics. Add `--mode baseline` to let it write its own SQL instead.
+
+Add `--user texas_manager` or `--user analyst` to ask as someone with less access.
 
 ## Run tests
 
@@ -45,6 +46,8 @@ uv run pytest
 
 ```
 src/analyst/
+  access.py     — who can see what
+  data.py       — builds the databases
   metrics.py    — certified metrics: list_metrics and query_metrics
   tools.py      — get_schema and run_sql (read-only DuckDB)
   agent.py      — Claude tool-use agent loop, governed or baseline mode

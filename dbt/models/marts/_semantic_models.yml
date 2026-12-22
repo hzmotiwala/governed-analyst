@@ -15,6 +15,9 @@ semantic_models:
       - name: policy_holder_id
         description: ID of the policy holder
         type: categorical
+      - name: policy_holder_name
+        description: Full name of the policy holder
+        type: categorical
       - name: agent_id
         description: ID of the agent who sold the policy
         type: categorical

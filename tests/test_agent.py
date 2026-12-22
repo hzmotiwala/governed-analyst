@@ -7,6 +7,7 @@ import duckdb
 import pytest
 
 from analyst import agent
+from analyst.access import USERS
 
 
 @pytest.fixture
@@ -49,7 +50,7 @@ def tool_use(sql: str, id: str = "t1"):
 
 
 def test_dates_and_decimals_serialize(db_path):
-    result = agent.call_tool(tool_use("SELECT opened, amount FROM claim"), db_path)
+    result = agent.call_tool(tool_use("SELECT opened, amount FROM claim"), db_path, USERS["cfo"])
     assert "is_error" not in result
     assert json.loads(result["content"]) == [{"opened": "2019-01-15", "amount": 1200.5}]
 
@@ -63,7 +64,7 @@ def test_dates_and_decimals_serialize(db_path):
     ],
 )
 def test_bad_sql_becomes_error_result(db_path, sql):
-    result = agent.call_tool(tool_use(sql), db_path)
+    result = agent.call_tool(tool_use(sql), db_path, USERS["cfo"])
     assert result["is_error"] is True
     assert result["tool_use_id"] == "t1"
     assert result["content"]

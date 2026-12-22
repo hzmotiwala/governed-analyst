@@ -1,7 +1,8 @@
 """The agent loop: Claude asks for tools, we run them, until it has an answer.
 
 There are two modes. "governed" can only use certified metrics. "baseline" writes
-its own SQL, and exists so the two can be compared.
+its own SQL, and exists so the two can be compared. Permissions apply to governed
+mode only, so baseline mode must never be offered to users.
 """
 
 import argparse
@@ -17,6 +18,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from analyst.access import USERS, User
 from analyst.metrics import OPERATORS, list_metrics, query_metrics
 from analyst.tools import get_schema, run_sql
 
@@ -116,6 +118,8 @@ You answer questions about an insurance company's data using certified metrics o
 - If no certified metric answers the question, say you can't answer it, and name the \
 closest metric you do have. Don't answer a different question as if it were the one asked.
 - If the question is ambiguous, pick the closest certified metric and say how it is defined.
+- Results cover only the regions this user can see. If "regions" isn't "all", say which \
+region the answer covers.
 - Answer in one to three sentences, or a small table for several rows. Name the metric you used."""
 
 BASELINE_PROMPT = """\
@@ -160,26 +164,26 @@ def _json_default(obj):
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 
-def dispatch(tool_name: str, tool_input: dict, db_path: str) -> str:
+def dispatch(tool_name: str, tool_input: dict, db_path: str, user: User) -> str:
     if tool_name == "get_schema":
         return json.dumps(get_schema(db_path), default=_json_default)
     if tool_name == "run_sql":
         return json.dumps(run_sql(db_path, tool_input["sql"]), default=_json_default)
     if tool_name == "list_metrics":
-        return json.dumps(list_metrics())
+        return json.dumps(list_metrics(user))
     if tool_name == "query_metrics":
-        return json.dumps(query_metrics(db_path, **tool_input), default=_json_default)
+        return json.dumps(query_metrics(db_path, user, **tool_input), default=_json_default)
     raise ValueError(f"Unknown tool: {tool_name}")
 
 
-def call_tool(block, db_path: str) -> dict:
+def call_tool(block, db_path: str, user: User) -> dict:
     """Run one tool call and return its tool_result block.
 
     Failures go back to Claude as an error result, so it can fix its SQL and retry.
     """
     result = {"type": "tool_result", "tool_use_id": block.id}
     try:
-        result["content"] = dispatch(block.name, block.input, db_path)
+        result["content"] = dispatch(block.name, block.input, db_path, user)
     except (duckdb.Error, ValueError, TypeError, KeyError) as exc:
         result["content"] = f"{type(exc).__name__}: {exc}"
         result["is_error"] = True
@@ -191,6 +195,7 @@ def run_agent(
     db_path: str,
     mode: str = "governed",
     model: str = DEFAULT_MODEL,
+    user: User = USERS["cfo"],
 ) -> AgentResult:
     system, tools = MODES[mode]
     client = anthropic.Anthropic()
@@ -221,7 +226,7 @@ def run_agent(
         for block in response.content:
             if block.type != "tool_use":
                 continue
-            tool_result = call_tool(block, db_path)
+            tool_result = call_tool(block, db_path, user)
             tool_results.append(tool_result)
             result.steps.append(
                 Step(
@@ -241,10 +246,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Ask a question about the insurance data.")
     parser.add_argument("question")
     parser.add_argument("--mode", choices=list(MODES), default="governed")
+    parser.add_argument("--user", choices=list(USERS), default="cfo", help="governed mode only")
     parser.add_argument("--model", default=DEFAULT_MODEL)
     args = parser.parse_args()
     db_path = os.environ.get("DB_PATH", "data/acme.duckdb")
-    print(run_agent(args.question, db_path, args.mode, args.model).answer)
+    print(run_agent(args.question, db_path, args.mode, args.model, USERS[args.user]).answer)
 
 
 if __name__ == "__main__":
