@@ -3,6 +3,9 @@ import os
 import sys
 
 import anthropic
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from analyst.tools import get_schema, run_sql
 
