@@ -1,8 +1,11 @@
+import datetime
+import decimal
 import json
 import os
 import sys
 
 import anthropic
+import duckdb
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -43,12 +46,34 @@ TOOLS = [
 ]
 
 
+def _json_default(obj):
+    if isinstance(obj, (datetime.date, datetime.datetime)):
+        return obj.isoformat()
+    if isinstance(obj, decimal.Decimal):
+        return float(obj)
+    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+
+
 def dispatch(tool_name: str, tool_input: dict, db_path: str) -> str:
     if tool_name == "get_schema":
-        return json.dumps(get_schema(db_path))
+        return json.dumps(get_schema(db_path), default=_json_default)
     if tool_name == "run_sql":
-        return json.dumps(run_sql(db_path, tool_input["sql"]))
+        return json.dumps(run_sql(db_path, tool_input["sql"]), default=_json_default)
     raise ValueError(f"Unknown tool: {tool_name}")
+
+
+def call_tool(block, db_path: str) -> dict:
+    """Run one tool call and return its tool_result block.
+
+    Failures go back to Claude as an error result, so it can fix its SQL and retry.
+    """
+    result = {"type": "tool_result", "tool_use_id": block.id}
+    try:
+        result["content"] = dispatch(block.name, block.input, db_path)
+    except (duckdb.Error, ValueError, TypeError, KeyError) as exc:
+        result["content"] = f"{type(exc).__name__}: {exc}"
+        result["is_error"] = True
+    return result
 
 
 def run_agent(user_message: str, db_path: str, model: str = "claude-opus-4-6") -> str:
@@ -70,17 +95,11 @@ def run_agent(user_message: str, db_path: str, model: str = "claude-opus-4-6") -
                 block.text for block in response.content if block.type == "text"
             )
 
-        tool_results = []
-        for block in response.content:
-            if block.type != "tool_use":
-                continue
-            result = dispatch(block.name, block.input, db_path)
-            tool_results.append({
-                "type": "tool_result",
-                "tool_use_id": block.id,
-                "content": result,
-            })
-
+        tool_results = [
+            call_tool(block, db_path)
+            for block in response.content
+            if block.type == "tool_use"
+        ]
         messages.append({"role": "user", "content": tool_results})
 
 

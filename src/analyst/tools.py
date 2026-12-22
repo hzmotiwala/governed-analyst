@@ -1,12 +1,26 @@
 import duckdb
 
 
+def _connect(db_path: str) -> duckdb.DuckDBPyConnection:
+    """Open the database read-only and sealed off from the rest of the machine.
+
+    Without enable_external_access=False, a SELECT can read any local file
+    (for example read_text('.env')). lock_configuration stops SQL from
+    turning that access back on.
+    """
+    return duckdb.connect(
+        db_path,
+        read_only=True,
+        config={"enable_external_access": False, "lock_configuration": True},
+    )
+
+
 def get_schema(db_path: str) -> list[dict]:
     """Return every table and column from the DuckDB file.
 
     Returns a list of dicts with keys: table, column, type.
     """
-    con = duckdb.connect(db_path, read_only=True)
+    con = _connect(db_path)
     try:
         rows = con.execute(
             """
@@ -31,7 +45,7 @@ def run_sql(db_path: str, sql: str) -> list[dict]:
     if not stripped.startswith("SELECT") and not stripped.startswith("WITH"):
         raise ValueError(f"Only SELECT/WITH queries are allowed. Got: {sql[:80]!r}")
 
-    con = duckdb.connect(db_path, read_only=True)
+    con = _connect(db_path)
     try:
         rel = con.execute(sql)
         cols = [desc[0] for desc in rel.description]

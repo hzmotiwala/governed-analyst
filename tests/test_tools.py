@@ -1,9 +1,12 @@
 """Tests for analyst.tools — get_schema and run_sql."""
 
+import datetime
+import json
 import pytest
 import duckdb
 
 from analyst.tools import get_schema, run_sql
+from analyst.agent import _json_default
 
 
 @pytest.fixture(scope="module")
@@ -16,15 +19,16 @@ def db_path(tmp_path_factory) -> str:
         CREATE TABLE policy (
             policy_id   INTEGER PRIMARY KEY,
             holder_name VARCHAR,
-            premium     DECIMAL(10,2)
+            premium     DECIMAL(10,2),
+            start_date  DATE
         )
         """
     )
     con.execute(
         """
         INSERT INTO policy VALUES
-            (1, 'Alice', 1200.00),
-            (2, 'Bob',    950.50)
+            (1, 'Alice', 1200.00, '2022-01-01'),
+            (2, 'Bob',    950.50, '2023-06-15')
         """
     )
     con.close()
@@ -49,7 +53,7 @@ class TestGetSchema:
     def test_policy_columns_present(self, db_path):
         result = get_schema(db_path)
         policy_cols = {r["column"] for r in result if r["table"] == "policy"}
-        assert policy_cols == {"policy_id", "holder_name", "premium"}
+        assert policy_cols == {"policy_id", "holder_name", "premium", "start_date"}
 
     def test_connection_closed_after_call(self, db_path):
         # If the connection leaked we'd get a lock error on the second open.
@@ -100,3 +104,51 @@ class TestRunSql:
     def test_connection_closed_after_call(self, db_path):
         run_sql(db_path, "SELECT 1")
         run_sql(db_path, "SELECT 2")
+
+
+# ---------------------------------------------------------------------------
+# _json_default serialization
+# ---------------------------------------------------------------------------
+
+class TestJsonDefault:
+    def test_date_serializes_to_iso_string(self, db_path):
+        rows = run_sql(db_path, "SELECT start_date FROM policy ORDER BY policy_id")
+        result = json.dumps(rows, default=_json_default)
+        assert "2022-01-01" in result
+        assert "2023-06-15" in result
+
+    def test_decimal_serializes_to_float(self, db_path):
+        rows = run_sql(db_path, "SELECT premium FROM policy ORDER BY policy_id")
+        result = json.dumps(rows, default=_json_default)
+        data = json.loads(result)
+        assert data[0]["premium"] == 1200.0
+        assert data[1]["premium"] == 950.5
+
+    def test_unknown_type_raises(self):
+        with pytest.raises(TypeError):
+            _json_default(object())
+
+
+# ---------------------------------------------------------------------------
+# run_sql can't reach files outside the database
+# ---------------------------------------------------------------------------
+
+class TestFileAccessBlocked:
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "SELECT * FROM read_text('{path}')",
+            "SELECT * FROM read_csv('{path}')",
+            "SELECT * FROM '{path}'",
+            "SELECT * FROM glob('{path}')",
+        ],
+    )
+    def test_cannot_read_local_files(self, db_path, tmp_path, query):
+        secret = tmp_path / "secret.csv"
+        secret.write_text("key\nsk-secret\n")
+        with pytest.raises(duckdb.PermissionException):
+            run_sql(db_path, query.format(path=secret))
+
+    def test_cannot_turn_file_access_back_on(self, db_path):
+        with pytest.raises(duckdb.Error):
+            run_sql(db_path, "SELECT 1; SET enable_external_access = true")
