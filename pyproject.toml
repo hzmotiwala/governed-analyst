@@ -1,8 +1,10 @@
 [project]
 name = "governed-analyst"
 version = "0.1.0"
-description = "Natural language analytics agent over DuckDB using Claude and dbt"
+description = "An AI data analyst that answers only from certified metrics and respects each user's permissions"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [
     { name = "Zane Motiwala" }
 ]

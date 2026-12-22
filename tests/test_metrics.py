@@ -16,6 +16,7 @@ CFO = USERS["cfo"]
         ("policy_count", 2),
         ("claim_count", 2),
         ("total_loss", 13600),
+        ("incurred_loss", 6600),
         ("average_loss_per_claim", 6800),
         ("average_premium_per_policy", 49000),
         ("premium", 98000),

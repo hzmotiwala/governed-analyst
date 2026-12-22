@@ -15,14 +15,14 @@ metrics:
 
   - name: premium
     label: Premium
-    description: Total premium charged, in dollars. Excludes coverage limits.
+    description: Total premium paid by policy holders, in dollars, over the whole life of the policy. Excludes coverage limits.
     type: simple
     type_params:
       measure: premium_sum
 
   - name: claimed_premium
     label: Claimed premium
-    description: Premium for coverage periods that had at least one claim, in dollars.
+    description: Premium for only the coverage periods that had a claim, in dollars. Use this for the premium behind a claim, and "premium" for all premium.
     type: simple
     type_params:
       measure: claimed_premium_sum
@@ -92,3 +92,13 @@ metrics:
     type_params:
       numerator: total_loss
       denominator: claimed_premium
+
+  - name: incurred_loss
+    label: Incurred loss
+    description: Loss payments + loss reserves, in dollars. Leaves out expenses.
+    type: derived
+    type_params:
+      expr: loss_payment + loss_reserve
+      metrics:
+        - loss_payment
+        - loss_reserve
